@@ -4,13 +4,21 @@ from ultralytics import YOLO
 import os
 import time
 # Load models
-VEST_MODEL_PATH = r"D:\Internship\AI GURU Internship\Final\Q1\runs\detect\vest_helmet_final\weights\best.pt"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+DEFAULT_MODEL_PATH = os.path.join(SCRIPT_DIR, "Q1", "runs", "detect", "vest_helmet_final", "weights", "best.pt")
+VEST_MODEL_PATH = os.environ.get("VEST_MODEL_PATH", DEFAULT_MODEL_PATH)
 if not os.path.exists(VEST_MODEL_PATH):
-    print(f"Error: Vest model not found at {os.path.abspath(VEST_MODEL_PATH)}")
-    exit()
+    # Try current working directory fallback
+    alt_path = os.path.join("Q1", "runs", "detect", "vest_helmet_final", "weights", "best.pt")
+    if os.path.exists(alt_path):
+        VEST_MODEL_PATH = alt_path
+    else:
+        print(f"Error: Vest model not found at {os.path.abspath(VEST_MODEL_PATH)}")
+        exit(1)
 
 vest_model = YOLO(VEST_MODEL_PATH)
-person_model = YOLO('yolov8n.pt')  # For person detection
+person_model_path = os.path.join(SCRIPT_DIR, 'yolov8n.pt')
+person_model = YOLO(person_model_path if os.path.exists(person_model_path) else 'yolov8n.pt')  # For person detection
 
 # Configuration
 DETECTION_CONFIDENCE = 0.6  # Increased confidence threshold
@@ -134,35 +142,93 @@ def draw_results(frame, results, total_persons, vest_count, fps):
     return frame
 
 def main():
-    cap = cv2.VideoCapture(0)
+    import argparse
+    parser = argparse.ArgumentParser(description="Only Vest Detection using YOLOv8")
+    parser.add_argument("--source", type=str, default="0",
+                        help="Input source: '0' for webcam, image path, video path, or directory")
+    parser.add_argument("--save", type=str, default=None,
+                        help="Path to save annotated output")
+    parser.add_argument("--no-show", "--headless", action="store_true",
+                        help="Run without GUI display")
+    args = parser.parse_args()
+
+    show = not args.no_show
+    source = args.source
+
+    # Check if single image
+    valid_exts = ('.jpg', '.jpeg', '.png', '.bmp', '.webp')
+    if os.path.isfile(source) and os.path.splitext(source)[1].lower() in valid_exts:
+        frame = cv2.imread(source)
+        if frame is None:
+            print(f"Error: Unable to load image {source}")
+            return
+        fps_counter = FPS_counter()
+        results, total_persons, vest_count, fps = process_frame(frame, fps_counter)
+        frame = draw_results(frame, results, total_persons, vest_count, fps)
+        print(f"Results: Total Persons={total_persons}, With Vests={vest_count}, Without Vests={total_persons-vest_count}")
+        out_path = args.save or f"{os.path.splitext(source)[0]}_vest_detected.jpg"
+        cv2.imwrite(out_path, frame)
+        print(f"Saved to: {os.path.abspath(out_path)}")
+        if show:
+            cv2.imshow("Vest Detection System", frame)
+            cv2.waitKey(0)
+            cv2.destroyAllWindows()
+        return
+
+    # Video or webcam
+    is_cam = False
+    try:
+        cam_idx = int(source)
+        cap = cv2.VideoCapture(cam_idx)
+        is_cam = True
+    except ValueError:
+        cap = cv2.VideoCapture(source)
+
+    if not cap.isOpened():
+        if is_cam:
+            print("❌ Unable to open camera 0. On macOS, ensure camera permission is granted or test using:")
+            print("   python OnlyVestDetection.py --source Q1/test/images/000047_jpg.rf.33b6e252e12893e63694b18fc4e0aa0f.jpg")
+        else:
+            print(f"Error: Unable to open video source: {source}")
+        return
+
     cap.set(cv2.CAP_PROP_FRAME_WIDTH, 960)
     cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 540)
     
     fps_counter = FPS_counter()
+    writer = None
     
-    while cap.isOpened():
-        ret, frame = cap.read()
-        if not ret:
-            break
-        # Process frame
-        results, total_persons, vest_count, fps = process_frame(frame, fps_counter)
-        # Draw results
-        frame = draw_results(frame, results, total_persons, vest_count, fps)
-        # Resize for display if too wide
-        if frame.shape[1] > MAX_DISPLAY_WIDTH:
-            scale = MAX_DISPLAY_WIDTH / frame.shape[1]
-            display_frame = cv2.resize(frame, (MAX_DISPLAY_WIDTH, int(frame.shape[0] * scale)))
-        else:
-            display_frame = frame
-        
-        # Display
-        cv2.imshow("Vest Detection System", display_frame)
-        
-        if cv2.waitKey(1) & 0xFF == ord('q'):
-            break
-    
-    cap.release()
-    cv2.destroyAllWindows()
+    try:
+        while cap.isOpened():
+            ret, frame = cap.read()
+            if not ret:
+                break
+            
+            results, total_persons, vest_count, fps = process_frame(frame, fps_counter)
+            frame = draw_results(frame, results, total_persons, vest_count, fps)
+            
+            if args.save and writer is None:
+                h, w = frame.shape[:2]
+                fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+                writer = cv2.VideoWriter(args.save, fourcc, 20.0, (w, h))
+            if writer:
+                writer.write(frame)
+                
+            if show:
+                if frame.shape[1] > MAX_DISPLAY_WIDTH:
+                    scale = MAX_DISPLAY_WIDTH / frame.shape[1]
+                    display_frame = cv2.resize(frame, (MAX_DISPLAY_WIDTH, int(frame.shape[0] * scale)))
+                else:
+                    display_frame = frame
+                cv2.imshow("Vest Detection System", display_frame)
+                if cv2.waitKey(1) & 0xFF == ord('q'):
+                    break
+    finally:
+        cap.release()
+        if writer:
+            writer.release()
+        if show:
+            cv2.destroyAllWindows()
 
 if __name__ == "__main__":
     main()

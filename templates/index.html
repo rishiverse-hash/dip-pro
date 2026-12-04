@@ -1,0 +1,1085 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Safety Equipment Detection (Helmet & Vest) | YOLOv8 + Classical DIP</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-primary: #0b0f17;
+            --bg-secondary: #131b2a;
+            --bg-card: rgba(23, 32, 51, 0.75);
+            --border-card: rgba(255, 255, 255, 0.08);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --safe-color: #22c55e;
+            --helmet-color: #06b6d4;
+            --vest-color: #eab308;
+            --unsafe-color: #ef4444;
+            --purple-accent: #a855f7;
+            --accent: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.3);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Plus Jakarta Sans', -apple-system, sans-serif;
+            background-color: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            background-image: 
+                radial-gradient(ellipse at 15% 0%, rgba(59, 130, 246, 0.12) 0%, transparent 60%),
+                radial-gradient(ellipse at 85% 100%, rgba(34, 197, 94, 0.08) 0%, transparent 60%);
+        }
+
+        header {
+            padding: 16px 36px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border-card);
+            background: rgba(11, 15, 23, 0.85);
+            backdrop-filter: blur(12px);
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        .brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            font-size: 28px;
+        }
+
+        .brand-title {
+            font-size: 19px;
+            font-weight: 800;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, #ffffff 40%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .brand-tag {
+            background: rgba(59, 130, 246, 0.15);
+            color: #60a5fa;
+            border: 1px solid rgba(59, 130, 246, 0.3);
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 999px;
+        }
+
+        .dip-tag {
+            background: rgba(168, 85, 247, 0.15);
+            color: #c084fc;
+            border: 1px solid rgba(168, 85, 247, 0.3);
+            font-size: 11px;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 999px;
+        }
+
+        .header-stats {
+            display: flex;
+            gap: 14px;
+        }
+
+        .metric-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            padding: 6px 14px;
+            border-radius: 10px;
+        }
+
+        .metric-badge strong {
+            color: var(--text-primary);
+        }
+
+        main {
+            flex: 1;
+            max-width: 1440px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 20px 32px;
+            display: grid;
+            grid-template-columns: 1fr 380px;
+            gap: 24px;
+        }
+
+        @media (max-width: 1080px) {
+            main {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Tabs Navigation */
+        .tabs-header {
+            display: flex;
+            gap: 8px;
+            background: var(--bg-card);
+            padding: 6px;
+            border-radius: 14px;
+            border: 1px solid var(--border-card);
+            margin-bottom: 16px;
+            width: fit-content;
+        }
+
+        .tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            padding: 8px 18px;
+            font-size: 13px;
+            font-weight: 600;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .tab-btn:hover {
+            color: var(--text-primary);
+        }
+
+        .tab-btn.active {
+            background: var(--accent);
+            color: white;
+            box-shadow: 0 4px 14px var(--accent-glow);
+        }
+
+        /* Viewer Display Card */
+        .viewport-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 20px;
+            padding: 20px;
+            backdrop-filter: blur(16px);
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+        }
+
+        .display-container {
+            width: 100%;
+            min-height: 480px;
+            background: #080c14;
+            border-radius: 14px;
+            border: 1px dashed rgba(255, 255, 255, 0.12);
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .display-img {
+            max-width: 100%;
+            max-height: 580px;
+            object-fit: contain;
+            border-radius: 10px;
+            display: block;
+        }
+
+        #webcam-video {
+            display: none;
+            width: 100%;
+            max-height: 580px;
+            object-fit: contain;
+            border-radius: 10px;
+        }
+
+        .placeholder-state {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 12px;
+            color: var(--text-secondary);
+            text-align: center;
+            padding: 30px;
+        }
+
+        .placeholder-icon {
+            font-size: 48px;
+            opacity: 0.6;
+        }
+
+        .upload-dropzone {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            cursor: pointer;
+            opacity: 0;
+        }
+
+        .loading-spinner {
+            display: none;
+            position: absolute;
+            background: rgba(11, 15, 23, 0.88);
+            backdrop-filter: blur(8px);
+            padding: 14px 24px;
+            border-radius: 12px;
+            border: 1px solid var(--border-card);
+            color: var(--text-primary);
+            font-size: 14px;
+            font-weight: 600;
+            gap: 12px;
+            align-items: center;
+            z-index: 10;
+        }
+
+        .spinner {
+            width: 18px;
+            height: 18px;
+            border: 3px solid rgba(255, 255, 255, 0.2);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        /* Controls under image */
+        .viewport-controls {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 4px 6px;
+            flex-wrap: wrap;
+            gap: 12px;
+        }
+
+        .slider-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 13px;
+            color: var(--text-secondary);
+        }
+
+        .slider-group input[type="range"] {
+            accent-color: var(--accent);
+            cursor: pointer;
+        }
+
+        .action-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .action-btn:hover {
+            filter: brightness(1.1);
+        }
+
+        .action-btn.secondary {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid var(--border-card);
+            color: var(--text-primary);
+        }
+
+        .action-btn.purple {
+            background: var(--purple-accent);
+        }
+
+        /* Samples Selector Grid */
+        .samples-section {
+            margin-top: 6px;
+        }
+
+        .samples-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: var(--text-secondary);
+            margin-bottom: 8px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .samples-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+            gap: 8px;
+            max-height: 135px;
+            overflow-y: auto;
+            padding-right: 6px;
+        }
+
+        .sample-item {
+            aspect-ratio: 1;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid transparent;
+            cursor: pointer;
+            background: #080c14;
+            transition: all 0.2s ease;
+        }
+
+        .sample-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+
+        .sample-item:hover {
+            transform: translateY(-2px);
+            border-color: var(--accent);
+        }
+
+        .sample-item.selected {
+            border-color: var(--safe-color);
+            box-shadow: 0 0 10px rgba(34, 197, 94, 0.4);
+        }
+
+        /* Sidebar & DIP Control Center */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        .side-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-card);
+            border-radius: 18px;
+            padding: 18px;
+            backdrop-filter: blur(16px);
+        }
+
+        .side-card.dip-card {
+            border-color: rgba(168, 85, 247, 0.25);
+            background: linear-gradient(180deg, rgba(23, 32, 51, 0.85) 0%, rgba(30, 20, 48, 0.6) 100%);
+        }
+
+        .card-header {
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .compliance-hero {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 16px;
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--border-card);
+            margin-bottom: 12px;
+        }
+
+        .compliance-value {
+            font-size: 28px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+            color: var(--safe-color);
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        .stat-box {
+            padding: 12px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.02);
+            border: 1px solid var(--border-card);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .stat-box.safe { border-left: 3px solid var(--safe-color); }
+        .stat-box.vest { border-left: 3px solid var(--vest-color); }
+        .stat-box.helmet { border-left: 3px solid var(--helmet-color); }
+        .stat-box.unsafe { border-left: 3px solid var(--unsafe-color); }
+
+        .stat-label {
+            font-size: 10px;
+            color: var(--text-secondary);
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .stat-num {
+            font-size: 20px;
+            font-weight: 800;
+            font-family: 'JetBrains Mono', monospace;
+        }
+
+        /* DIP Form Controls */
+        .dip-control-row {
+            margin-bottom: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .dip-label {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .dip-select {
+            width: 100%;
+            background: rgba(11, 15, 23, 0.9);
+            border: 1px solid var(--border-card);
+            color: var(--text-primary);
+            padding: 7px 10px;
+            border-radius: 8px;
+            font-size: 13px;
+            outline: none;
+        }
+
+        .dip-checkbox-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            cursor: pointer;
+            color: var(--text-primary);
+            user-select: none;
+        }
+
+        .dip-metrics-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+            font-family: 'JetBrains Mono', monospace;
+            margin-top: 8px;
+        }
+
+        .dip-metrics-table th, .dip-metrics-table td {
+            padding: 4px 6px;
+            text-align: left;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+        }
+
+        .dip-metrics-table th {
+            color: var(--text-secondary);
+        }
+
+        .legend-list {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 4px;
+        }
+
+        .legend-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            color: var(--text-secondary);
+        }
+
+        .color-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 3px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="brand">
+            <span class="brand-icon">🦺</span>
+            <div>
+                <span class="brand-title">Safety Equipment Detection</span>
+            </div>
+            <span class="brand-tag">YOLOv8</span>
+            <span class="dip-tag">DIP Enhanced</span>
+        </div>
+        <div class="header-stats">
+            <div class="metric-badge">Model: <strong>best.pt</strong></div>
+            <div class="metric-badge" id="fps-meter">FPS: <strong>--</strong></div>
+        </div>
+    </header>
+
+    <main>
+        <div>
+            <!-- Tabs -->
+            <div class="tabs-header">
+                <button class="tab-btn active" id="tab-samples" onclick="switchTab('samples')">
+                    📁 Sample Dataset
+                </button>
+                <button class="tab-btn" id="tab-upload" onclick="switchTab('upload')">
+                    ⬆️ Upload Image
+                </button>
+                <button class="tab-btn" id="tab-webcam" onclick="switchTab('webcam')">
+                    📹 Live Webcam
+                </button>
+            </div>
+
+            <!-- Viewport Card -->
+            <div class="viewport-card">
+                <div class="display-container" id="display-area">
+                    <img id="result-image" class="display-img" style="display: none;" alt="Detection Output">
+                    <video id="webcam-video" autoplay playsinline muted></video>
+                    <canvas id="capture-canvas" style="display: none;"></canvas>
+
+                    <div class="placeholder-state" id="placeholder">
+                        <div class="placeholder-icon">👷‍♂️</div>
+                        <h3>Select a sample image, upload a photo, or start webcam</h3>
+                        <p>Real-time detection of safety helmets & high-visibility vests</p>
+                    </div>
+
+                    <div class="loading-spinner" id="spinner">
+                        <div class="spinner"></div>
+                        <span>Processing DIP + YOLOv8...</span>
+                    </div>
+
+                    <input type="file" id="file-input" class="upload-dropzone" accept="image/*" style="display: none;" onchange="handleFileUpload(event)">
+                </div>
+
+                <div class="viewport-controls">
+                    <div class="slider-group">
+                        <label for="conf-slider">YOLO Conf:</label>
+                        <input type="range" id="conf-slider" min="0.1" max="0.9" step="0.05" value="0.4" oninput="updateConf(this.value)">
+                        <span id="conf-val" style="font-family: monospace; font-weight: 700; width: 32px;">0.40</span>
+                    </div>
+
+                    <div style="display: flex; gap: 8px;">
+                        <button class="action-btn purple" id="btn-compare-grid" onclick="toggleComparisonGrid()">
+                            📊 Multi-Panel Grid
+                        </button>
+                        <button class="action-btn secondary" id="btn-retest" onclick="rerunCurrent()">
+                            🔄 Retest
+                        </button>
+                        <button class="action-btn" id="btn-cam-toggle" style="display: none;" onclick="toggleWebcam()">
+                            ▶️ Start Camera
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Samples Gallery -->
+                <div class="samples-section" id="samples-section">
+                    <div class="samples-title">Test Dataset Images (Click to Test)</div>
+                    <div class="samples-grid" id="samples-container">
+                        <!-- Loaded dynamically -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Sidebar -->
+        <div class="sidebar">
+
+            <!-- ADVANCED DIP CONTROL CARD -->
+            <div class="side-card dip-card">
+                <div class="card-header">
+                    <span>🔬 Advanced DIP Features</span>
+                    <span style="font-size: 11px; padding: 2px 7px; border-radius: 4px; background: rgba(168, 85, 247, 0.2); color: #c084fc;">DIP</span>
+                </div>
+
+                <!-- Feature A: Enhancement -->
+                <div class="dip-control-row">
+                    <div class="dip-label">
+                        <span>Feature A: Image Enhancement</span>
+                        <span id="enh-time" style="font-family: monospace; color: var(--safe-color);"></span>
+                    </div>
+                    <select id="dip-enhance-select" class="dip-select" onchange="rerunCurrent()">
+                        <option value="none">Disabled (Original Frame)</option>
+                        <option value="clahe">CLAHE (L* in CIELAB)</option>
+                        <option value="gamma">Gamma Correction (LUT)</option>
+                        <option value="gaussian">Gaussian Denoising (Spatial)</option>
+                        <option value="median">Median Filtering (Impulse)</option>
+                        <option value="combined">Combined Pipeline</option>
+                    </select>
+                </div>
+
+                <div class="dip-control-row" id="gamma-control-row">
+                    <div class="dip-label">
+                        <span>Gamma Value:</span>
+                        <span id="gamma-val" style="font-family: monospace;">0.60</span>
+                    </div>
+                    <input type="range" id="dip-gamma-slider" min="0.2" max="2.0" step="0.05" value="0.6" oninput="document.getElementById('gamma-val').innerText=parseFloat(this.value).toFixed(2); rerunCurrent();">
+                </div>
+
+                <!-- Feature B: Segmentation -->
+                <div class="dip-control-row">
+                    <label class="dip-checkbox-group">
+                        <input type="checkbox" id="dip-segment-check" onchange="rerunCurrent()">
+                        <strong>Feature B: Vest Color Segmentation</strong>
+                    </label>
+                    <div id="segment-subcontrols" style="display: none; margin-top: 5px;">
+                        <select id="dip-vest-color-select" class="dip-select" onchange="rerunCurrent()">
+                            <option value="all">Color: All (Yellow + Orange)</option>
+                            <option value="yellow">Color: Fluorescent Yellow-Green</option>
+                            <option value="orange">Color: Safety Orange</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Feature C: Edge Detection -->
+                <div class="dip-control-row">
+                    <div class="dip-label">
+                        <span>Feature C: Edge & Contour Inspection</span>
+                        <span id="edges-time" style="font-family: monospace; color: var(--safe-color);"></span>
+                    </div>
+                    <select id="dip-edges-select" class="dip-select" onchange="rerunCurrent()">
+                        <option value="none">Disabled</option>
+                        <option value="canny">Canny Edge Detection</option>
+                        <option value="sobel">Sobel Gradient Magnitude</option>
+                        <option value="laplacian">Laplacian 2nd Derivative</option>
+                    </select>
+                </div>
+
+                <!-- DIP Metrics Table -->
+                <div style="margin-top: 10px; border-top: 1px solid var(--border-card); padding-top: 8px;">
+                    <div class="dip-label"><span>DIP Quantitative Metrics:</span></div>
+                    <table class="dip-metrics-table" id="metrics-table">
+                        <thead>
+                            <tr><th>Metric</th><th>Original</th><th id="enh-col-head">Enhanced</th></tr>
+                        </thead>
+                        <tbody>
+                            <tr><td>Mean Luma</td><td id="m-orig-luma">--</td><td id="m-enh-luma">--</td></tr>
+                            <tr><td>RMS Contrast</td><td id="m-orig-cont">--</td><td id="m-enh-cont">--</td></tr>
+                            <tr><td>Entropy (bits)</td><td id="m-orig-ent">--</td><td id="m-enh-ent">--</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Compliance Overview Card -->
+            <div class="side-card">
+                <div class="card-header">
+                    <span>Protocol Compliance</span>
+                    <span id="compliance-tag" style="font-size: 11px; padding: 3px 8px; border-radius: 6px; background: rgba(34, 197, 94, 0.15); color: var(--safe-color);">LIVE</span>
+                </div>
+
+                <div class="compliance-hero">
+                    <div>
+                        <div style="font-size: 11px; color: var(--text-secondary); margin-bottom: 2px;">Overall Protocol Compliance</div>
+                        <div class="compliance-value" id="val-rate">--%</div>
+                    </div>
+                    <div style="font-size: 28px;">🛡️</div>
+                </div>
+
+                <div class="stats-grid">
+                    <div class="stat-box safe">
+                        <span class="stat-label">Safe (Both)</span>
+                        <span class="stat-num" id="val-safe" style="color: var(--safe-color);">0</span>
+                    </div>
+                    <div class="stat-box vest">
+                        <span class="stat-label">Vest Only</span>
+                        <span class="stat-num" id="val-vest" style="color: var(--vest-color);">0</span>
+                    </div>
+                    <div class="stat-box helmet">
+                        <span class="stat-label">Helmet Only</span>
+                        <span class="stat-num" id="val-helmet" style="color: var(--helmet-color);">0</span>
+                    </div>
+                    <div class="stat-box unsafe">
+                        <span class="stat-label">Unsafe</span>
+                        <span class="stat-num" id="val-unsafe" style="color: var(--unsafe-color);">0</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Protocol Legend -->
+            <div class="side-card">
+                <div class="card-header"><span>Protocol Legend</span></div>
+                <div class="legend-list">
+                    <div class="legend-item">
+                        <div class="color-dot" style="background: var(--safe-color);"></div>
+                        <span><strong>Safe</strong> - Helmet + Vest</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-dot" style="background: var(--vest-color);"></div>
+                        <span><strong>Partial</strong> - Vest Only</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-dot" style="background: var(--helmet-color);"></div>
+                        <span><strong>Partial</strong> - Helmet Only</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-dot" style="background: var(--unsafe-color);"></div>
+                        <span><strong>Unsafe</strong> - No Gear Detected</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="color-dot" style="background: var(--purple-accent);"></div>
+                        <span><strong>DIP Candidate</strong> - Color Segmented</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let currentMode = 'samples';
+        let currentSample = null;
+        let lastUploadedFile = null;
+        let webcamStream = null;
+        let isWebcamRunning = false;
+        let webcamInterval = null;
+        let confidenceThreshold = 0.4;
+        let showComparisonGrid = false;
+
+        async function loadSamples() {
+            try {
+                const res = await fetch('/api/samples');
+                const samples = await res.json();
+                const container = document.getElementById('samples-container');
+                container.innerHTML = '';
+                
+                samples.forEach((sample, idx) => {
+                    const item = document.createElement('div');
+                    item.className = 'sample-item' + (idx === 0 ? ' selected' : '');
+                    item.innerHTML = `<img src="/api/sample/${sample}" loading="lazy" alt="${sample}">`;
+                    item.onclick = () => selectSample(sample, item);
+                    container.appendChild(item);
+                });
+
+                if (samples.length > 0) {
+                    selectSample(samples[0], container.children[0]);
+                }
+            } catch (err) {
+                console.error("Failed to load samples", err);
+            }
+        }
+
+        function getDIPPayload() {
+            const segCheck = document.getElementById('dip-segment-check').checked;
+            document.getElementById('segment-subcontrols').style.display = segCheck ? 'block' : 'none';
+
+            return {
+                enhance: document.getElementById('dip-enhance-select').value,
+                gamma: parseFloat(document.getElementById('dip-gamma-slider').value),
+                clahe_clip: 2.5,
+                segment: segCheck,
+                vest_color: document.getElementById('dip-vest-color-select').value,
+                edges: document.getElementById('dip-edges-select').value,
+                canny_low: 50,
+                canny_high: 150,
+                compare_grid: showComparisonGrid
+            };
+        }
+
+        async function selectSample(sampleName, el) {
+            document.querySelectorAll('.sample-item').forEach(i => i.classList.remove('selected'));
+            if (el) el.classList.add('selected');
+            currentSample = sampleName;
+            
+            showSpinner(true);
+            try {
+                const res = await fetch('/api/detect', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ 
+                        sample: sampleName, 
+                        conf: confidenceThreshold,
+                        dip: getDIPPayload()
+                    })
+                });
+                const data = await res.json();
+                renderResults(data);
+            } catch (err) {
+                console.error("Inference failed", err);
+            } finally {
+                showSpinner(false);
+            }
+        }
+
+        function toggleComparisonGrid() {
+            showComparisonGrid = !showComparisonGrid;
+            const btn = document.getElementById('btn-compare-grid');
+            if (showComparisonGrid) {
+                btn.style.boxShadow = '0 0 12px var(--purple-accent)';
+            } else {
+                btn.style.boxShadow = 'none';
+            }
+            rerunCurrent();
+        }
+
+        function switchTab(mode) {
+            currentMode = mode;
+            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+            document.getElementById(`tab-${mode}`).classList.add('active');
+
+            const fileInput = document.getElementById('file-input');
+            const camBtn = document.getElementById('btn-cam-toggle');
+            const samplesSec = document.getElementById('samples-section');
+            const resultImg = document.getElementById('result-image');
+            const video = document.getElementById('webcam-video');
+            const placeholder = document.getElementById('placeholder');
+
+            if (mode !== 'webcam' && isWebcamRunning) {
+                stopWebcam();
+            }
+
+            if (mode === 'samples') {
+                fileInput.style.display = 'none';
+                camBtn.style.display = 'none';
+                samplesSec.style.display = 'block';
+                video.style.display = 'none';
+                resultImg.style.display = 'block';
+                if (currentSample) rerunCurrent();
+            } else if (mode === 'upload') {
+                fileInput.style.display = 'block';
+                camBtn.style.display = 'none';
+                samplesSec.style.display = 'none';
+                video.style.display = 'none';
+                resultImg.style.display = 'none';
+                placeholder.style.display = 'flex';
+                placeholder.innerHTML = `
+                    <div class="placeholder-icon">📂</div>
+                    <h3>Drag & Drop or Click to Upload Image</h3>
+                    <p>Supports JPG, PNG, WEBP files</p>
+                `;
+            } else if (mode === 'webcam') {
+                fileInput.style.display = 'none';
+                camBtn.style.display = 'flex';
+                samplesSec.style.display = 'none';
+                resultImg.style.display = 'none';
+                placeholder.style.display = 'flex';
+                placeholder.innerHTML = `
+                    <div class="placeholder-icon">📹</div>
+                    <h3>Click "Start Camera" to Begin Live Feed</h3>
+                    <p>Live browser inference with classical DIP + YOLOv8</p>
+                `;
+            }
+        }
+
+        async function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            lastUploadedFile = file;
+
+            showSpinner(true);
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('conf', confidenceThreshold);
+            
+            const dip = getDIPPayload();
+            formData.append('dip_enhance', dip.enhance);
+            formData.append('dip_gamma', dip.gamma);
+            formData.append('dip_clahe_clip', dip.clahe_clip);
+            formData.append('dip_segment', dip.segment);
+            formData.append('dip_vest_color', dip.vest_color);
+            formData.append('dip_edges', dip.edges);
+            formData.append('dip_compare_grid', dip.compare_grid);
+
+            try {
+                const res = await fetch('/api/detect', {
+                    method: 'POST',
+                    body: formData
+                });
+                const data = await res.json();
+                renderResults(data);
+                document.getElementById('file-input').style.display = 'none';
+            } catch (err) {
+                console.error("Upload error", err);
+            } finally {
+                showSpinner(false);
+            }
+        }
+
+        async function toggleWebcam() {
+            if (!isWebcamRunning) {
+                startWebcam();
+            } else {
+                stopWebcam();
+            }
+        }
+
+        async function startWebcam() {
+            const video = document.getElementById('webcam-video');
+            const placeholder = document.getElementById('placeholder');
+            const camBtn = document.getElementById('btn-cam-toggle');
+
+            try {
+                webcamStream = await navigator.mediaDevices.getUserMedia({
+                    video: { width: 640, height: 480, facingMode: 'user' }
+                });
+                video.srcObject = webcamStream;
+                placeholder.style.display = 'none';
+                document.getElementById('result-image').style.display = 'block';
+
+                isWebcamRunning = true;
+                camBtn.innerHTML = "⏹️ Stop Camera";
+                camBtn.classList.add('secondary');
+
+                webcamInterval = setInterval(processWebcamFrame, 160);
+            } catch (err) {
+                alert("Camera access error: " + err.message);
+                console.error("Camera error", err);
+            }
+        }
+
+        function stopWebcam() {
+            if (webcamStream) {
+                webcamStream.getTracks().forEach(track => track.stop());
+                webcamStream = null;
+            }
+            if (webcamInterval) {
+                clearInterval(webcamInterval);
+                webcamInterval = null;
+            }
+            isWebcamRunning = false;
+            const camBtn = document.getElementById('btn-cam-toggle');
+            camBtn.innerHTML = "▶️ Start Camera";
+            camBtn.classList.remove('secondary');
+            document.getElementById('fps-meter').innerHTML = `FPS: <strong>--</strong>`;
+        }
+
+        let isFrameProcessing = false;
+        async function processWebcamFrame() {
+            if (!isWebcamRunning || isFrameProcessing) return;
+            const video = document.getElementById('webcam-video');
+            if (video.videoWidth === 0) return;
+
+            const canvas = document.getElementById('capture-canvas');
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const base64Data = canvas.toDataURL('image/jpeg', 0.65);
+            isFrameProcessing = true;
+            const t0 = performance.now();
+
+            try {
+                const res = await fetch('/api/detect', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ 
+                        image: base64Data, 
+                        conf: confidenceThreshold,
+                        dip: getDIPPayload()
+                    })
+                });
+                const data = await res.json();
+                renderResults(data);
+
+                const t1 = performance.now();
+                const fps = (1000 / (t1 - t0)).toFixed(1);
+                document.getElementById('fps-meter').innerHTML = `FPS: <strong>${fps}</strong>`;
+            } catch (err) {
+                console.error("Frame detection error", err);
+            } finally {
+                isFrameProcessing = false;
+            }
+        }
+
+        function renderResults(data) {
+            if (!data.success) return;
+
+            const resultImg = document.getElementById('result-image');
+            const placeholder = document.getElementById('placeholder');
+
+            placeholder.style.display = 'none';
+            // Show comparison grid if requested, otherwise annotated image
+            resultImg.src = (showComparisonGrid && data.comparison_grid_image) ? data.comparison_grid_image : data.annotated_image;
+            resultImg.style.display = 'block';
+
+            // Metrics
+            document.getElementById('val-rate').innerText = `${data.compliance_rate}%`;
+            document.getElementById('val-safe').innerText = data.counts.safe;
+            document.getElementById('val-vest').innerText = data.counts.vest_only;
+            document.getElementById('val-helmet').innerText = data.counts.helmet_only;
+            document.getElementById('val-unsafe').innerText = data.counts.unsafe;
+
+            // DIP Timings
+            if (data.dip_timings) {
+                if (data.dip_timings.enhancement_ms) {
+                    document.getElementById('enh-time').innerText = `${data.dip_timings.enhancement_ms}ms`;
+                } else {
+                    document.getElementById('enh-time').innerText = '';
+                }
+                if (data.dip_timings.edge_analysis_ms) {
+                    document.getElementById('edges-time').innerText = `${data.dip_timings.edge_analysis_ms}ms`;
+                } else {
+                    document.getElementById('edges-time').innerText = '';
+                }
+            }
+
+            // DIP Quantitative Metrics
+            if (data.dip_metrics && data.dip_metrics.original) {
+                const orig = data.dip_metrics.original;
+                document.getElementById('m-orig-luma').innerText = orig.brightness_mean;
+                document.getElementById('m-orig-cont').innerText = orig.contrast_rms;
+                document.getElementById('m-orig-ent').innerText = orig.entropy;
+
+                if (data.dip_metrics.enhanced) {
+                    const enh = data.dip_metrics.enhanced;
+                    document.getElementById('m-enh-luma').innerText = enh.brightness_mean;
+                    document.getElementById('m-enh-cont').innerText = enh.contrast_rms;
+                    document.getElementById('m-enh-ent').innerText = enh.entropy;
+                } else {
+                    document.getElementById('m-enh-luma').innerText = '--';
+                    document.getElementById('m-enh-cont').innerText = '--';
+                    document.getElementById('m-enh-ent').innerText = '--';
+                }
+            }
+        }
+
+        function showSpinner(show) {
+            document.getElementById('spinner').style.display = show ? 'flex' : 'none';
+        }
+
+        function updateConf(val) {
+            confidenceThreshold = parseFloat(val);
+            document.getElementById('conf-val').innerText = parseFloat(val).toFixed(2);
+            rerunCurrent();
+        }
+
+        function rerunCurrent() {
+            if (currentMode === 'samples' && currentSample) {
+                selectSample(currentSample);
+            } else if (currentMode === 'upload' && lastUploadedFile) {
+                handleFileUpload({ target: { files: [lastUploadedFile] } });
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadSamples();
+        });
+    </script>
+</body>
+</html>
